@@ -96,7 +96,7 @@ export function Contact() {
                   <Phone size={14} /> Call Now
                 </a>
                 <a
-                  href={`https://wa.me/${WHATSAPP}?text=${encodeURIComponent("Hi BIG BOY Salon, I'd like to book an appointment.")}`}
+                  href={WHATSAPP_URL}
                   target="_blank"
                   rel="noreferrer"
                   data-cursor="hover"
