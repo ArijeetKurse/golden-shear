@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { MapPin, Phone, Clock, MessageCircle, Navigation } from "lucide-react";
 
 const PHONE = "+910000000000";
-const WHATSAPP = "910000000000";
+const WHATSAPP_URL = "https://wa.me/917972181899?text=I%20want%20to%20book%20an%20appointment";
 const MAPS_LINK = "https://maps.app.goo.gl/rCzXWbyWXUBcLnMp6";
 const EMBED_QUERY = encodeURIComponent("BIG BOY SALON, Aurangabad, Maharashtra");
 
