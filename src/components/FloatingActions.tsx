@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { Calendar, MessageCircle } from "lucide-react";
 
-const WHATSAPP = "910000000000";
+const WHATSAPP_URL = "https://wa.me/917972181899?text=I%20want%20to%20book%20an%20appointment";
 
 export function FloatingActions({ onBook }: { onBook: () => void }) {
   return (
