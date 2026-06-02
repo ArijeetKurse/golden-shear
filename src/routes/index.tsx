@@ -45,14 +45,17 @@ function Index() {
     <>
       <Loader />
       <CustomCursor />
+      <GlobalBackground />
+      <GlobalScene />
       <Nav onBook={onBook} />
-      <main>
+      <main className="relative z-10">
         <Hero onBook={onBook} />
         <Services onBook={onBook} />
         <Gallery />
         <WhyUs />
         <Testimonials />
         <Contact />
+        <FinalScene />
       </main>
       <Footer />
       <FloatingActions onBook={onBook} />
