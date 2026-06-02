@@ -3,7 +3,7 @@ import { X, MessageCircle, Phone, Check } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 
-const WHATSAPP = "910000000000";
+const WHATSAPP = "917972181899";
 const PHONE = "+910000000000";
 
 const schema = z.object({
