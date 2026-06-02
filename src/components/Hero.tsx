@@ -1,13 +1,12 @@
 import { motion } from "framer-motion";
 import { ArrowDown } from "lucide-react";
-import { Particles } from "./Particles";
-import { ScissorsScene } from "./ScissorsScene";
 
 export function Hero({ onBook }: { onBook: () => void }) {
   return (
-    <section id="top" className="relative min-h-[200vh] overflow-hidden">
-      {/* Sticky cinematic canvas */}
-      <div className="sticky top-0 h-screen w-full overflow-hidden noise">
+    <section id="top" className="relative min-h-screen overflow-hidden">
+      {/* Cinematic canvas */}
+      <div className="relative h-screen w-full overflow-hidden noise">
+
         <div
           className="absolute inset-0"
           style={{
