@@ -117,7 +117,7 @@ export function GlobalScene() {
   return (
     <div
       aria-hidden
-      className="pointer-events-none fixed inset-0 z-[5] hidden md:block"
+      className="pointer-events-none fixed inset-0 z-[20] hidden md:block"
     >
       {/* Anchor centered in viewport; tools drift around it */}
       <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
