@@ -12,7 +12,7 @@ export function FloatingActions({ onBook }: { onBook: () => void }) {
       className="fixed bottom-6 right-6 z-40 flex flex-col gap-3"
     >
       <a
-        href={`https://wa.me/${WHATSAPP}?text=${encodeURIComponent("Hi BIG BOY Salon, I'd like to book an appointment.")}`}
+        href={WHATSAPP_URL}
         target="_blank"
         rel="noreferrer"
         aria-label="WhatsApp"
