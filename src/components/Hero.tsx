@@ -1,13 +1,12 @@
 import { motion } from "framer-motion";
 import { ArrowDown } from "lucide-react";
-import { Particles } from "./Particles";
-import { ScissorsScene } from "./ScissorsScene";
 
 export function Hero({ onBook }: { onBook: () => void }) {
   return (
-    <section id="top" className="relative min-h-[200vh] overflow-hidden">
-      {/* Sticky cinematic canvas */}
-      <div className="sticky top-0 h-screen w-full overflow-hidden noise">
+    <section id="top" className="relative min-h-screen overflow-hidden">
+      {/* Cinematic canvas */}
+      <div className="relative h-screen w-full overflow-hidden noise">
+
         <div
           className="absolute inset-0"
           style={{
@@ -15,23 +14,8 @@ export function Hero({ onBook }: { onBook: () => void }) {
               "radial-gradient(ellipse at 50% 30%, oklch(0.14 0.01 80) 0%, oklch(0.05 0.003 60) 70%)",
           }}
         />
-        <Particles count={60} />
 
-        {/* Light streaks */}
-        <div className="absolute inset-0 overflow-hidden">
-          {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="absolute h-px w-1/3 bg-gradient-to-r from-transparent via-gold/40 to-transparent"
-              style={{
-                top: `${20 + i * 30}%`,
-                animation: `light-streak ${8 + i * 2}s ease-in-out ${i * 3}s infinite`,
-              }}
-            />
-          ))}
-        </div>
 
-        <ScissorsScene />
 
         {/* Text overlay */}
         <div className="relative z-10 flex h-full flex-col items-center justify-between px-6 py-32 text-center">
