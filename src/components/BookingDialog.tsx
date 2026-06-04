@@ -1,50 +1,63 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { X, MessageCircle, Phone, Check } from "lucide-react";
-import { useState } from "react";
+import { X, Check, Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
-
-const WHATSAPP = "917972181899";
-const PHONE = "+910000000000";
+import { supabase } from "@/integrations/supabase/client";
 
 const schema = z.object({
-  name: z.string().trim().min(2, "Please enter your name").max(80),
+  customer_name: z.string().trim().min(2, "Please enter your name").max(80),
   phone: z.string().trim().regex(/^[+\d\s-]{8,20}$/, "Enter a valid phone number"),
   email: z.string().trim().email("Enter a valid email").max(120).optional().or(z.literal("")),
-  service: z.string().min(1, "Select a service"),
-  date: z.string().min(1, "Pick a date"),
-  time: z.string().min(1, "Pick a time"),
+  service_id: z.string().uuid("Select a service"),
+  slot_id: z.string().uuid("Pick a time slot"),
   notes: z.string().max(500).optional(),
 });
 
-const services = [
-  "Signature Haircut",
-  "Beard Sculpting",
-  "Hair Spa Therapy",
-  "Hair Coloring",
-  "Luxe Facial",
-  "The Gentleman (Full)",
-];
-
-const times = ["10:00", "11:30", "13:00", "14:30", "16:00", "17:30", "19:00", "20:30"];
+type Service = { id: string; name: string; price: number };
+type Slot = { id: string; slot_date: string; slot_time: string };
 
 export function BookingDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [form, setForm] = useState({ name: "", phone: "", email: "", service: "", date: "", time: "", notes: "" });
+  const [services, setServices] = useState<Service[]>([]);
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [form, setForm] = useState({
+    customer_name: "",
+    phone: "",
+    email: "",
+    service_id: "",
+    slot_id: "",
+    notes: "",
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    (async () => {
+      const today = new Date().toISOString().split("T")[0];
+      const [{ data: s }, { data: sl }] = await Promise.all([
+        supabase.from("services").select("id,name,price").eq("active", true).order("name"),
+        supabase
+          .from("available_slots")
+          .select("id,slot_date,slot_time")
+          .eq("is_enabled", true)
+          .eq("is_booked", false)
+          .gte("slot_date", today)
+          .order("slot_date")
+          .order("slot_time"),
+      ]);
+      setServices(s ?? []);
+      setSlots(sl ?? []);
+    })();
+  }, [open]);
 
   const update = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
-  const buildMessage = (d: typeof form) =>
-    `*New Booking — BIG BOY SALON*%0A%0A` +
-    `*Name:* ${d.name}%0A` +
-    `*Phone:* ${d.phone}%0A` +
-    (d.email ? `*Email:* ${d.email}%0A` : "") +
-    `*Service:* ${d.service}%0A` +
-    `*Date:* ${d.date}%0A` +
-    `*Time:* ${d.time}%0A` +
-    (d.notes ? `*Notes:* ${d.notes}` : "");
+  const dates = Array.from(new Set(slots.map((s) => s.slot_date)));
+  const [date, setDate] = useState("");
+  const slotsForDate = slots.filter((s) => s.slot_date === date);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = schema.safeParse(form);
     if (!res.success) {
@@ -54,17 +67,32 @@ export function BookingDialog({ open, onClose }: { open: boolean; onClose: () =>
       return;
     }
     setErrors({});
-    const url = `https://wa.me/${WHATSAPP}?text=${buildMessage(form)}`;
-    window.open(url, "_blank");
+    setSubmitting(true);
+    const slot = slots.find((s) => s.id === form.slot_id)!;
+    const { error } = await supabase.from("appointments").insert({
+      customer_name: form.customer_name,
+      phone: form.phone,
+      email: form.email || null,
+      service_id: form.service_id,
+      slot_id: form.slot_id,
+      slot_date: slot.slot_date,
+      slot_time: slot.slot_time,
+      notes: form.notes || null,
+      status: "pending",
+    });
+    setSubmitting(false);
+    if (error) {
+      setErrors({ form: error.message });
+      return;
+    }
     setSent(true);
     setTimeout(() => {
       setSent(false);
       onClose();
-      setForm({ name: "", phone: "", email: "", service: "", date: "", time: "", notes: "" });
-    }, 2200);
+      setForm({ customer_name: "", phone: "", email: "", service_id: "", slot_id: "", notes: "" });
+      setDate("");
+    }, 2400);
   };
-
-  const today = new Date().toISOString().split("T")[0];
 
   return (
     <AnimatePresence>
@@ -84,11 +112,7 @@ export function BookingDialog({ open, onClose }: { open: boolean; onClose: () =>
             onClick={(e) => e.stopPropagation()}
             className="glass-strong relative my-12 w-full max-w-2xl rounded-sm p-8 md:p-12"
           >
-            <button
-              onClick={onClose}
-              className="absolute right-5 top-5 text-muted-foreground transition-colors hover:text-gold"
-              aria-label="Close"
-            >
+            <button onClick={onClose} className="absolute right-5 top-5 text-muted-foreground hover:text-gold" aria-label="Close">
               <X size={20} />
             </button>
 
@@ -99,8 +123,7 @@ export function BookingDialog({ open, onClose }: { open: boolean; onClose: () =>
                 </div>
                 <h3 className="font-display text-3xl text-gradient-gold">Appointment Requested</h3>
                 <p className="mt-3 max-w-md text-sm text-muted-foreground">
-                  Your details have been forwarded to our team via WhatsApp.
-                  We'll confirm your slot within minutes.
+                  Thank you. Our team will confirm your booking shortly.
                 </p>
               </div>
             ) : (
@@ -114,95 +137,73 @@ export function BookingDialog({ open, onClose }: { open: boolean; onClose: () =>
 
                 <form onSubmit={submit} className="space-y-5">
                   <div className="grid gap-5 md:grid-cols-2">
-                    <Field label="Full Name" error={errors.name}>
-                      <input
-                        value={form.name}
-                        onChange={(e) => update("name", e.target.value)}
-                        className={inputCls}
-                        placeholder="Aarav Sharma"
-                      />
+                    <Field label="Full Name" error={errors.customer_name}>
+                      <input value={form.customer_name} onChange={(e) => update("customer_name", e.target.value)} className={inputCls} placeholder="Aarav Sharma" />
                     </Field>
                     <Field label="Phone" error={errors.phone}>
-                      <input
-                        value={form.phone}
-                        onChange={(e) => update("phone", e.target.value)}
-                        className={inputCls}
-                        placeholder="+91 98765 43210"
-                      />
+                      <input value={form.phone} onChange={(e) => update("phone", e.target.value)} className={inputCls} placeholder="+91 98765 43210" />
                     </Field>
                   </div>
 
                   <Field label="Email (optional)" error={errors.email}>
-                    <input
-                      type="email"
-                      value={form.email}
-                      onChange={(e) => update("email", e.target.value)}
-                      className={inputCls}
-                      placeholder="you@email.com"
-                    />
+                    <input type="email" value={form.email} onChange={(e) => update("email", e.target.value)} className={inputCls} placeholder="you@email.com" />
                   </Field>
 
-                  <Field label="Service" error={errors.service}>
-                    <select
-                      value={form.service}
-                      onChange={(e) => update("service", e.target.value)}
-                      className={inputCls}
-                    >
+                  <Field label="Service" error={errors.service_id}>
+                    <select value={form.service_id} onChange={(e) => update("service_id", e.target.value)} className={inputCls}>
                       <option value="">Select a service…</option>
-                      {services.map((s) => <option key={s} value={s}>{s}</option>)}
+                      {services.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} — ₹{s.price}
+                        </option>
+                      ))}
                     </select>
                   </Field>
 
                   <div className="grid gap-5 md:grid-cols-2">
-                    <Field label="Preferred Date" error={errors.date}>
-                      <input
-                        type="date"
-                        min={today}
-                        value={form.date}
-                        onChange={(e) => update("date", e.target.value)}
-                        className={inputCls}
-                      />
-                    </Field>
-                    <Field label="Preferred Time" error={errors.time}>
+                    <Field label="Preferred Date" error={errors.slot_id}>
                       <select
-                        value={form.time}
-                        onChange={(e) => update("time", e.target.value)}
+                        value={date}
+                        onChange={(e) => {
+                          setDate(e.target.value);
+                          update("slot_id", "");
+                        }}
                         className={inputCls}
                       >
-                        <option value="">Select a time…</option>
-                        {times.map((t) => <option key={t} value={t}>{t}</option>)}
+                        <option value="">Select a date…</option>
+                        {dates.map((d) => (
+                          <option key={d} value={d}>
+                            {new Date(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Time Slot" error={errors.slot_id}>
+                      <select value={form.slot_id} onChange={(e) => update("slot_id", e.target.value)} className={inputCls} disabled={!date}>
+                        <option value="">{date ? "Select a time…" : "Pick a date first"}</option>
+                        {slotsForDate.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.slot_time.slice(0, 5)}
+                          </option>
+                        ))}
                       </select>
                     </Field>
                   </div>
 
                   <Field label="Special Instructions" error={errors.notes}>
-                    <textarea
-                      rows={3}
-                      value={form.notes}
-                      onChange={(e) => update("notes", e.target.value)}
-                      className={inputCls}
-                      placeholder="Any preferences, allergies, stylist requests…"
-                    />
+                    <textarea rows={3} value={form.notes} onChange={(e) => update("notes", e.target.value)} className={inputCls} placeholder="Any preferences, allergies, stylist requests…" />
                   </Field>
 
-                  <div className="flex flex-col gap-3 pt-2 sm:flex-row">
-                    <button
-                      type="submit"
-                      className="group relative flex-1 overflow-hidden rounded-sm bg-gold px-6 py-4 text-xs uppercase tracking-[0.3em] text-onyx transition-transform hover:scale-[1.01]"
-                    >
-                      Confirm via WhatsApp
-                    </button>
-                    <a
-                      href={`tel:${PHONE}`}
-                      className="inline-flex items-center justify-center gap-2 rounded-sm border border-gold/40 px-6 py-4 text-xs uppercase tracking-[0.3em] text-gold transition-colors hover:bg-gold/10"
-                    >
-                      <Phone size={14} /> Call
-                    </a>
-                  </div>
-                  <p className="pt-2 text-center text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
-                    <MessageCircle size={11} className="mr-1 inline" />
-                    Booking is confirmed once our team replies on WhatsApp
-                  </p>
+                  {errors.form && <p className="text-xs text-destructive">{errors.form}</p>}
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="group relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-sm bg-gold px-6 py-4 text-xs uppercase tracking-[0.3em] text-onyx transition-transform hover:scale-[1.01] disabled:opacity-60"
+                  >
+                    {submitting && <Loader2 size={14} className="animate-spin" />}
+                    {submitting ? "Booking…" : "Confirm Appointment"}
+                  </button>
                 </form>
               </>
             )}
@@ -214,7 +215,7 @@ export function BookingDialog({ open, onClose }: { open: boolean; onClose: () =>
 }
 
 const inputCls =
-  "w-full rounded-sm border border-border bg-input/30 px-4 py-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-gold focus:bg-input/60";
+  "w-full rounded-sm border border-border bg-input/30 px-4 py-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-gold focus:bg-input/60 disabled:opacity-50";
 
 function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
   return (
