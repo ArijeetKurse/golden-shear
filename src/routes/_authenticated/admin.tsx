@@ -45,12 +45,15 @@ function AdminPage() {
     navigate({ to: "/auth", replace: true });
   };
 
+  const authDebugErrorMessage =
+    authDebugError instanceof Error ? authDebugError.message : "Unable to verify admin access.";
+
   if (isAuthDebugLoading) return <div className="p-12 text-center text-muted-foreground">Checking admin access…</div>;
   if (authDebugError)
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-6 text-center">
         <h1 className="font-display text-3xl">Access Check Failed</h1>
-        <p className="max-w-md text-sm text-muted-foreground">{authDebugError.message}</p>
+        <p className="max-w-md text-sm text-muted-foreground">{authDebugErrorMessage}</p>
         <button onClick={signOut} className="rounded-sm border border-border px-4 py-2 text-xs uppercase tracking-widest">Sign out</button>
       </div>
     );
