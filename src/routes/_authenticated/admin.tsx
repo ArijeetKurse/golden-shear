@@ -1,7 +1,9 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { getAdminAuthDebug } from "@/lib/admin-auth.functions";
 import { LogOut, Trash2, Check, X, Plus, Power } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -15,30 +17,89 @@ function AdminPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>("pending");
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const fetchAdminAuthDebug = useServerFn(getAdminAuthDebug);
+
+  const {
+    data: authDebug,
+    error: authDebugError,
+    isLoading: isAuthDebugLoading,
+  } = useQuery({
+    queryKey: ["admin-auth-debug"],
+    queryFn: () => fetchAdminAuthDebug(),
+    retry: false,
+  });
 
   useEffect(() => {
-    (async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) return setIsAdmin(false);
-      const { data } = await supabase.from("user_roles").select("role").eq("user_id", u.user.id);
-      setIsAdmin(!!data?.some((r) => r.role === "admin"));
-    })();
-  }, []);
+    if (authDebug) {
+      console.log("[admin] auth debug", authDebug);
+    }
+    if (authDebugError) {
+      console.error("[admin] auth debug error", authDebugError);
+    }
+  }, [authDebug, authDebugError]);
 
   const signOut = async () => {
+    await qc.cancelQueries();
+    qc.clear();
     await supabase.auth.signOut();
     navigate({ to: "/auth", replace: true });
   };
 
-  if (isAdmin === null) return <div className="p-12 text-center text-muted-foreground">Loading…</div>;
-  if (!isAdmin)
+  const authDebugErrorMessage =
+    authDebugError instanceof Error ? authDebugError.message : "Unable to verify admin access.";
+
+  if (isAuthDebugLoading) return <div className="p-12 text-center text-muted-foreground">Checking admin access…</div>;
+  if (authDebugError)
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-6 text-center">
+        <h1 className="font-display text-3xl">Access Check Failed</h1>
+        <p className="max-w-md text-sm text-muted-foreground">{authDebugErrorMessage}</p>
+        <button onClick={signOut} className="rounded-sm border border-border px-4 py-2 text-xs uppercase tracking-widest">Sign out</button>
+      </div>
+    );
+  if (!authDebug?.isAdmin)
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-6 text-center">
         <h1 className="font-display text-3xl">Access Denied</h1>
         <p className="max-w-md text-sm text-muted-foreground">
-          Your account is signed in but doesn't have the <code>admin</code> role. Grant it in the database (table <code>user_roles</code>) and refresh.
+          Your account is signed in, but the admin check did not find a matching <code>admin</code> role row for the current authenticated user.
         </p>
+        <div className="w-full max-w-2xl overflow-hidden rounded-sm border border-border bg-card/40 text-left">
+          <div className="grid gap-px bg-border sm:grid-cols-2">
+            <DebugCell label="auth.uid()" value={authDebug?.authUid} />
+            <DebugCell label="current authenticated email" value={authDebug?.currentEmail} />
+            <DebugCell label="has_role(auth.uid(),'admin')" value={String(authDebug?.hasRoleAdmin ?? false)} />
+            <DebugCell
+              label="matching admin row exists"
+              value={String(Boolean(authDebug?.authoritativeHasAdminRow))}
+            />
+          </div>
+
+          <DebugBlock
+            label="query result from public.user_roles"
+            value={JSON.stringify(authDebug?.authoritativeRoleRows ?? [], null, 2)}
+          />
+
+          {authDebug?.repairNote && <DebugBlock label="repair note" value={authDebug.repairNote} />}
+          {authDebug?.repairedFromLegacyProfileIds?.length ? (
+            <DebugBlock
+              label="legacy mismatched profile ids"
+              value={JSON.stringify(authDebug.repairedFromLegacyProfileIds, null, 2)}
+            />
+          ) : null}
+          {authDebug?.roleQueryError ? (
+            <DebugBlock label="role query error" value={JSON.stringify(authDebug.roleQueryError, null, 2)} />
+          ) : null}
+          {authDebug?.authoritativeRoleQueryError ? (
+            <DebugBlock
+              label="authoritative role query error"
+              value={JSON.stringify(authDebug.authoritativeRoleQueryError, null, 2)}
+            />
+          ) : null}
+          {authDebug?.hasRoleError ? (
+            <DebugBlock label="has_role() error" value={JSON.stringify(authDebug.hasRoleError, null, 2)} />
+          ) : null}
+        </div>
         <button onClick={signOut} className="rounded-sm border border-border px-4 py-2 text-xs uppercase tracking-widest">Sign out</button>
       </div>
     );
@@ -70,6 +131,24 @@ function AdminPage() {
       <main className="mx-auto max-w-7xl p-6">
         {tab === "slots" ? <SlotsPanel qc={qc} /> : tab === "services" ? <ServicesPanel qc={qc} /> : <AppointmentsPanel qc={qc} filter={tab} />}
       </main>
+    </div>
+  );
+}
+
+function DebugCell({ label, value }: { label: string; value: string | null | undefined }) {
+  return (
+    <div className="bg-card px-4 py-3">
+      <div className="text-[10px] uppercase tracking-widest text-muted-foreground">{label}</div>
+      <div className="mt-1 break-all text-sm">{value || "—"}</div>
+    </div>
+  );
+}
+
+function DebugBlock({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="border-t border-border bg-card px-4 py-3">
+      <div className="text-[10px] uppercase tracking-widest text-muted-foreground">{label}</div>
+      <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all text-xs text-foreground/90">{value}</pre>
     </div>
   );
 }
