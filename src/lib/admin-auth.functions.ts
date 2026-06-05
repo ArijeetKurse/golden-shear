@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Database } from "@/integrations/supabase/types";
 
 type SerializableError = {
   code: string | null;
@@ -29,18 +30,25 @@ export const getAdminAuthDebug = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { supabase, userId, claims } = context;
     const currentEmail = typeof claims.email === "string" ? claims.email : null;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const loadCurrentRoleState = async () => {
-      const [roleRowsResult, hasRoleResult] = await Promise.all([
+      const [roleRowsResult, authoritativeRoleRowsResult, hasRoleResult] = await Promise.all([
         supabase.from("user_roles").select("id, user_id, role").eq("user_id", userId),
+        supabaseAdmin.from("user_roles").select("id, user_id, role").eq("user_id", userId),
         supabase.rpc("has_role", { _user_id: userId, _role: "admin" }),
       ]);
 
       const roleRows = roleRowsResult.data ?? [];
+      const authoritativeRoleRows = authoritativeRoleRowsResult.data ?? [];
       const directAdminMatch = roleRows.some((row) => row.role === "admin");
+      const authoritativeAdminMatch = authoritativeRoleRows.some((row) => row.role === "admin");
       const hasRoleAdmin = hasRoleResult.data === true;
 
       return {
+        authoritativeAdminMatch,
+        authoritativeRoleQueryError: serializeError(authoritativeRoleRowsResult.error),
+        authoritativeRoleRows,
         directAdminMatch,
         hasRoleAdmin,
         roleRows,
@@ -50,14 +58,12 @@ export const getAdminAuthDebug = createServerFn({ method: "GET" })
     };
 
     let repairedFromLegacyProfileIds: string[] = [];
-    let repairedRoles: string[] = [];
+    let repairedRoles: Database["public"]["Enums"]["app_role"][] = [];
     let repairNote: string | null = null;
 
     let state = await loadCurrentRoleState();
 
-    if (!state.directAdminMatch && !state.hasRoleAdmin && currentEmail) {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
+    if (!state.directAdminMatch && !state.authoritativeAdminMatch && !state.hasRoleAdmin && currentEmail) {
       const { data: legacyProfiles, error: legacyProfilesError } = await supabaseAdmin
         .from("profiles")
         .select("id")
@@ -78,7 +84,7 @@ export const getAdminAuthDebug = createServerFn({ method: "GET" })
         if (legacyRolesError) {
           repairNote = `Legacy role lookup failed: ${legacyRolesError.message}`;
         } else if (legacyRoles?.length) {
-          repairedRoles = [...new Set(legacyRoles.map((row) => row.role))];
+          repairedRoles = [...new Set(legacyRoles.map((row) => row.role))] as Database["public"]["Enums"]["app_role"][];
 
           const { error: upsertError } = await supabaseAdmin
             .from("user_roles")
@@ -110,7 +116,7 @@ export const getAdminAuthDebug = createServerFn({ method: "GET" })
       }
     }
 
-    const isAdmin = state.directAdminMatch || state.hasRoleAdmin;
+    const isAdmin = state.directAdminMatch || state.authoritativeAdminMatch || state.hasRoleAdmin;
 
     console.log(
       "[admin-auth] role debug",
@@ -118,6 +124,8 @@ export const getAdminAuthDebug = createServerFn({ method: "GET" })
         authUid: userId,
         currentEmail,
         isAdmin,
+        authoritativeRoleRows: state.authoritativeRoleRows,
+        authoritativeHasAdminRow: state.authoritativeAdminMatch,
         roleRows: state.roleRows,
         hasRoleAdmin: state.hasRoleAdmin,
         repairedFromLegacyProfileIds,
@@ -130,6 +138,9 @@ export const getAdminAuthDebug = createServerFn({ method: "GET" })
 
     return {
       authUid: userId,
+      authoritativeHasAdminRow: state.authoritativeAdminMatch,
+      authoritativeRoleQueryError: state.authoritativeRoleQueryError,
+      authoritativeRoleRows: state.authoritativeRoleRows,
       currentEmail,
       hasRoleAdmin: state.hasRoleAdmin,
       hasRoleError: state.hasRoleError,
