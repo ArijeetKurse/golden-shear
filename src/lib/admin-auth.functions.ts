@@ -33,27 +33,27 @@ export const getAdminAuthDebug = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const loadCurrentRoleState = async () => {
-      const [roleRowsResult, authoritativeRoleRowsResult, hasRoleResult] = await Promise.all([
-        supabase.from("user_roles").select("id, user_id, role").eq("user_id", userId),
-        supabaseAdmin.from("user_roles").select("id, user_id, role").eq("user_id", userId),
-        supabase.rpc("has_role", { _user_id: userId, _role: "admin" }),
+      // NOTE: Intentionally NOT calling has_role() RPC — it has permission issues
+      // causing false Access Denied results. Direct query on user_roles instead.
+      const [roleRowsResult, authoritativeRoleRowsResult] = await Promise.all([
+        supabase.from("user_roles").select("id, user_id, role").eq("user_id", userId).eq("role", "admin"),
+        supabaseAdmin.from("user_roles").select("id, user_id, role").eq("user_id", userId).eq("role", "admin"),
       ]);
 
       const roleRows = roleRowsResult.data ?? [];
       const authoritativeRoleRows = authoritativeRoleRowsResult.data ?? [];
       const directAdminMatch = roleRows.some((row) => row.role === "admin");
       const authoritativeAdminMatch = authoritativeRoleRows.some((row) => row.role === "admin");
-      const hasRoleAdmin = hasRoleResult.data === true;
 
       return {
         authoritativeAdminMatch,
         authoritativeRoleQueryError: serializeError(authoritativeRoleRowsResult.error),
         authoritativeRoleRows,
         directAdminMatch,
-        hasRoleAdmin,
+        hasRoleAdmin: false,
         roleRows,
         roleQueryError: serializeError(roleRowsResult.error),
-        hasRoleError: serializeError(hasRoleResult.error),
+        hasRoleError: null as SerializableError | null,
       };
     };
 
